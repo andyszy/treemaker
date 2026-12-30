@@ -17,6 +17,12 @@ export type TreeOptions = {
   detail?: Level;
   /** How much of a cherry, jacaranda or ipê is in flower, from 0 to 1. */
   bloom?: number;
+  /** How wide the crown is, in meters. Without it, each seed has its own. */
+  width?: number;
+  /** How far the crown leans away from the trunk's foot along x and z, in meters. */
+  lean?: [x: number, z: number];
+  /** How many of a banyan's hanging roots reach the ground, from 0 (none) to 1. */
+  roots?: number;
 };
 
 /** The number of a plant's shape, and its form if it is a conifer. A name that the catalog doesn't have is a round tree. */
@@ -72,12 +78,18 @@ export type Parts = {
 };
 
 /** The tree as geometry, in meters, with its foot at 0. It needs no pictures and no browser. The colors are linear, as three.js and glTF expect. */
-export function treeParts(plant: PlantLike, { height = 10, seed = 1, detail = 0, bloom = 0 }: TreeOptions = {}): Parts {
+export function treeParts(plant: PlantLike, { height = 10, seed = 1, detail = 0, bloom = 0, roots = 1, width, lean = [0, 0] }: TreeOptions = {}): Parts {
   const { shape, form: asked } = looksOf(plant), own = seedOf(seed, asked), form = shape === CONE ? coniferForm(own) : -1;
-  const grown = growTree(shape, seed, detail), { position, aOffset, normal, uv, aBough, aLeaf } = grown.attributes, index = grown.index!;
-  const turn = own * 43, wide = 0.85 + 0.4 * fract(own * 17.3), lean = (fract(own * 7.1) - 0.5) * 0.09;
+  const grown = growTree(shape, seed, detail, roots), { position, aOffset, normal, uv, aBough, aLeaf } = grown.attributes, index = grown.index!;
+  const turn = own * 43, tilt = (fract(own * 7.1) - 0.5) * 0.09;
   const green = leafColor(shape, own), wood = woodColor(shape, own), petal = petalColor(shape, own), tiles: number[] = [];
-  let layer = 0;
+  let layer = 0, wide = 0.85 + 0.4 * fract(own * 17.3);
+  if (width) {
+    let reach = 0;
+    for (let i = 0; i < position.count; i++) if (aLeaf.getX(i) > 0.5) reach = Math.max(reach, Math.hypot(position.getX(i) + aOffset.getX(i), position.getZ(i) + aOffset.getZ(i)));
+    // The corners of a spray have no leaves.
+    wide = width / 1.76 / reach / height;
+  }
   const corners: (Corner & { leaf: boolean; flower: boolean; color: number[]; tile: number })[] = [];
   for (let i = 0; i < position.count; i++) {
     const leaf = aLeaf.getX(i) > 0.5, beat = aBough.getZ(i);
@@ -94,12 +106,13 @@ export function treeParts(plant: PlantLike, { height = 10, seed = 1, detail = 0,
       const habit = mix(1, mix(0.74, 1.26, fract(own * 23.7)) * (1 + mix(-1, 1, fract(own * 57.1)) * (up - 0.62)), smooth(up, 0.1, 0.3));
       p.x *= habit; p.z *= habit;
     }
-    if (form >= 0) p.x += lean * up;
+    if (form >= 0) p.x += tilt * up;
     p.x *= wide; p.z *= wide;
     p.applyAxisAngle(UP, -turn); n.applyAxisAngle(UP, -turn);
     // A shrub of the dry hills has no trunk to see.
     if (shape === SCRUB) p.y -= 0.24;
     p.multiplyScalar(height);
+    if (lean[0] || lean[1]) { const far = Math.hypot(p.x, p.z) / height, k = 1 - (1 - smooth(far, 0.08, 0.5)) * (1 - smooth(up, 0.32, 0.65)); p.x += lean[0] * k; p.z += lean[1] * k; }
     const flower = leaf && blooms(shape) && fract(beat * 57.3) < bloom, rise = mix(0.62, 1.05, smooth(up, 0.25, 0.85));
     let paint = wood.map((k) => k * (255 / 144) * 0.95), tile = -1;
     if (leaf) {

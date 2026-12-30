@@ -19,7 +19,7 @@ export const LOOKS: Look[] = [
   { id: "palm", label: "Palm", shape: "palm", height: 14 },
   { id: "pine", label: "Pine", shape: "cone", form: "pine", height: 22 },
   { id: "jacaranda", label: "Jacaranda", shape: "jacaranda", height: 11 },
-  { id: "banyan", label: "Banyan", shape: "banyan", height: 16 },
+  { id: "banyan", label: "Banyan", shape: "banyan", height: 15 },
   { id: "weeping", label: "Weeping willow", shape: "weeping", height: 11 },
   { id: "parasol", label: "Stone pine", shape: "parasol", height: 17 },
   { id: "umbrella", label: "Rain tree", shape: "umbrella", height: 15 },

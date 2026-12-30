@@ -196,37 +196,95 @@ function* rainTree(b: Body, r: ReturnType<typeof dice>, tips: Bunch[]) {
   }
 }
 
-/** The prop roots and the thinner hanging curtain start on the same timber. */
-function aerial(b: Body, r: ReturnType<typeof dice>, arm: THREE.Vector3[], a: number) {
-  const head = arm[1].clone().lerp(arm[2], r(0.1, 0.9));
-  const foot = head.clone().add(polar(a + Math.PI / 2, r(-0.02, 0.02), 0)).setY(-0.01);
-  const knee = foot.clone().lerp(head, 0.46).add(polar(a, r(-0.013, 0.013), 0));
-  b.tube([foot, knee, head], [0.012, 0.008, 0.014], 4, 0, 0, 0.42);
-  for (let j = 0; j < 4; j++) {
-    const root = arm[1].clone().lerp(arm[2], 0.35 + j * 0.095);
-    b.tube([root, root.clone().add(polar(a, r(-0.008, 0.008), -r(0.08, 0.25)))], [0.0026, 0.0005], 3);
+/** A bend through a few points, with `n` steps. */
+const bend = (points: THREE.Vector3[], n: number) => new THREE.CatmullRomCurve3(points, false, "centripetal").getPoints(n);
+const taper = (from: number, to: number, n: number, power = 1) => Array.from({ length: n + 1 }, (_, i) => mix(from, to, (i / n) ** power));
+
+/** A banyan's trunk is many roots grown together: deep flutes that wander as they rise, and run out into the ground. */
+function fluted(b: Body, r: ReturnType<typeof dice>, top: number, radius: number) {
+  const sides = [34, 10, 7][b.level], rows = [11, 4, 3][b.level], waves = [[3, 0.10], [5, 0.12], [8, 0.10], [13, 0.05]].map(([k, deep]) => [k, deep, r(0, TAU), r(-5, 5)]);
+  const at = (a: number, t: number) => {
+    const flare = (1 - t) ** 5, ridge = waves.reduce((n, [k, deep, phase, drift]) => n + deep * Math.sin(a * k + phase + drift * t), 0);
+    const wide = radius * (1 + 0.12 * t ** 2 + flare * 0.75) * (1 - 0.5 * THREE.MathUtils.smoothstep(t, 0.72, 1)) * (1 + ridge * (0.8 + flare * (ridge > 0 ? 1.3 : -0.2)));
+    return polar(a + 0.12 * Math.sin(t * 5), wide, mix(-0.012, top, t));
+  };
+  const start = b.leaf.length;
+  for (let i = 0; i <= rows; i++) for (let j = 0; j <= sides; j++) {
+    const t = (i / rows) ** 1.25, a = j / sides * TAU, p = at(a, t);
+    const n = at(a, Math.min(1, t + 0.02)).sub(at(a, Math.max(0, t - 0.02))).cross(at(a + 0.05, t).sub(at(a - 0.05, t))).normalize();
+    b.corner(p, n, j / sides * 5, p.y * 8, 1, 0, 0);
+    if (i && j) { const v = start + i * (sides + 1) + j; b.faces.push(v - sides - 2, v, v - sides - 1, v, v - sides - 2, v - 1); }
   }
 }
 
-/** A low scaffold for the two broad skirts. Each fork carries a fan of shoots, including some below it. */
-function* skirt(b: Body, r: ReturnType<typeof dice>, tips: Bunch[], fig: boolean) {
-  const parts = crownOf(fig ? BANYAN : LIVEOAK);
-  for (const [x, y, z, wide, high, k] of parts) {
-    const a = Math.atan2(z, x), centre = new V(x, y, z);
-    const arm = [new V(0, (fig ? 0.26 : 0.19) - k % 3 * 0.015), polar(a + 0.15, 0.16, fig ? 0.335 : 0.22),
-      polar(a - 0.06, fig ? 0.31 : 0.39, fig ? 0.37 : 0.27), centre];
-    if (k === 1) b.tube([arm[0], centre], [0.038, 0.009], 5);
-    else {
-      if (fig) {
-        // Each buttress turns into a low limb over its own prop root.
-        arm[0] = polar(a, 0.058, 0.22);
-        if (b.level) {
-          b.tube([new V(0, 0.2), arm[2]], [0.031, 0.017], 5);
-          b.twig(arm[2], centre, 0.017);
-        } else b.tube([polar(a, 0.16, -0.01), polar(a + 0.12, 0.064, 0.07), ...arm], [0.012, 0.032, 0.033, 0.024, 0.017, 0.008], 4);
-        aerial(b, r, arm, a);
-      } else b.tube(arm, [0.031, 0.024, 0.017, 0.008], 5);
+/** A banyan: one great trunk that forks low, long limbs that sweep out nearly level, and roots that hang from them. Some reach the ground and thicken into props.
+ * The proportions follow a laser scan of a tree in Honolulu, 14.8 m tall with a crown 25 m wide. `roots` is the share of its limbs that have props. */
+function* banyan(b: Body, r: ReturnType<typeof dice>, tips: Bunch[], roots: number) {
+  const fork = 0.2, count = 8, limbs: { path: THREE.Vector3[]; ends: THREE.Vector3[] }[] = [], turn = r(0, TAU);
+  fluted(b, r, fork + 0.015, 0.06);
+  // Roots that cling to the trunk, and roots that snake away over the ground.
+  for (let i = 0; i < 11; i++) {
+    const a = turn + i * TAU / 11 + r(-0.2, 0.2), lift = r(0.12, 0.24), twist = r(-0.5, 0.5), run = r(0.15, 0.3), thick = r(0.006, 0.013);
+    if (!b.level) {
+      b.tube(bend([polar(a + twist, 0.105, -0.01), polar(a + twist * 0.6, 0.074, 0.03), polar(a + twist * 0.2, 0.064, lift * 0.55), polar(a, 0.05, lift)], 6), taper(thick * 1.5, thick * 0.8, 6), 5);
+      b.tube(bend([polar(a, 0.06, 0.045), polar(a + 0.1, 0.105, 0.011), polar(a - 0.12, run * 0.7, 0.003), polar(a + r(-0.3, 0.3), run, -0.01)], 6), taper(thick * 1.7, thick * 0.5, 6), 4);
     }
+  }
+  yield;
+  for (let i = 0; i < count; i++) {
+    // Two of the limbs climb to hold up the middle of the crown.
+    const steep = i % 4 === 3, a = turn + i * TAU / count + r(-0.2, 0.2), reach = steep ? r(0.14, 0.22) : r(0.42, 0.52), high = steep ? r(0.58, 0.68) : r(0.36, 0.46), s = r(-0.35, 0.35);
+    const path = bend([polar(a, 0.018, 0.1), polar(a, 0.045, fork - 0.01), polar(a + s, reach * 0.36, mix(fork, high, steep ? 0.4 : 0.52) + r(-0.01, 0.02)), polar(a - s * 0.7, reach * 0.7, mix(fork, high, 0.72) + r(-0.02, 0.03)), polar(a, reach, high)], 10);
+    const thick = r(0.027, 0.036);
+    b.tube(path, taper(thick, 0.0125, 10, 0.8), 8, 0, 0, 0, 5);
+    limbs.push({ path, ends: [] });
+    // Each limb parts into boughs, some of them well before its end.
+    for (let j = 0; j < 4; j++) {
+      const from = path[[5, 7, 9, 10][j]], side = (j % 2 ? 1 : -1) * r(0.2, 0.42) * (j === 3 ? 0.4 : 1), far = Math.hypot(from.x, from.z) + r(0.12, 0.2), up = steep ? r(0.06, 0.16) : r(0.0, 0.15);
+      const to = polar(Math.atan2(from.z, from.x) + side, far, from.y + up), knee = from.clone().lerp(to, 0.5).add(new V(r(-0.02, 0.02), r(-0.025, 0.02), r(-0.02, 0.02)));
+      b.tube(bend([from, knee, to], 5), taper(j === 3 ? 0.0122 : 0.0145, 0.0062, 5), 5, 0, 0.05, 0, 2);
+      limbs[i].ends.push(knee, to);
+    }
+  }
+  yield;
+  // The crown is a low dome, widest halfway up, with bays between its lobes. Its twigs start from the nearest bough.
+  const lobes = [[2, 0.05], [3, 0.06], [5, 0.05]].map(([k, deep]) => [k, deep, r(0, TAU)]), boughs = limbs.flatMap((l) => l.ends), many = 190;
+  for (let i = 0; i < many; i++) {
+    const a = i * TURN + r(-0.12, 0.12), t = mix(-0.75, 1, (i + 0.5) / many), beat = r();
+    const flat = t < 0 ? Math.sqrt(1 - t * t * 0.55) : (1 - t ** 1.6) ** 0.625, bay = 1 + lobes.reduce((n, [k, deep, phase]) => n + deep * Math.sin(a * k + phase + t * 1.4), 0);
+    const deep = (1 - 0.36 * r() ** 2) * bay, tip = polar(a, 0.71 * flat * deep, 0.485 + (t < 0 ? t * 0.2 : t * 0.45) * (t < 0 ? 1 : deep) + 0.025 * Math.sin(a * 4 + i));
+    const near = boughs.reduce((best, p) => p.distanceToSquared(tip) + (p.y > tip.y ? 0.02 : 0) < best.distanceToSquared(tip) + (best.y > tip.y ? 0.02 : 0) ? p : best);
+    const knee = near.clone().lerp(tip, 0.55).add(new V(0, -0.02, 0));
+    b.tube([near, knee, tip], [0.0052, 0.0034, 0.0014], 3, beat, 0.2);
+    tips.push({ from: knee, tip, beat });
+    if (i % 30 === 29) yield;
+  }
+  // The hanging roots, in tufts under the limbs.
+  for (const [i, { path }] of limbs.entries()) {
+    if (i % 4 === 3) continue;
+    for (let j = 0; j < 14; j++) {
+      const k = r(3.5, 9.9), head = path[Math.floor(k)].clone().lerp(path[Math.floor(k) + 1], k % 1), long = Math.min(head.y - 0.03, r(0.05, 0.2) * (j % 4 ? 0.8 : 1.3)), drift = r(-0.012, 0.012);
+      if (!b.level) b.tube([head, head.clone().add(new V(drift, -long * 0.5, -drift)), head.clone().add(new V(drift * 0.4, -long, drift))], [0.0022, 0.0015, 0.0006], 3, r(), 0.12);
+    }
+    for (let j = 0; j < 2; j++) {
+      const want = r(), k = r(j ? 7 : 4.5, j ? 9.9 : 7), thick = r(0.005, 0.0145), dx = r(-0.02, 0.02), dz = r(-0.02, 0.02), strands = [r(0, TAU), r(0.4, 0.9)];
+      if (want > roots * 0.62) continue;
+      const head = path[Math.floor(k)].clone().lerp(path[Math.floor(k) + 1], k % 1), foot = new V(head.x + dx, -0.01, head.z + dz);
+      const mid = foot.clone().lerp(head, 0.45).add(new V(dz * 0.7, 0, dx * 0.7));
+      b.tube(b.level ? [foot, head] : bend([foot, foot.clone().lerp(mid, 0.12).setY(0.03), mid, head], 7), b.level ? [thick * 1.2, thick] : [1.7, 1.2, 1, 0.92, 0.9, 0.95, 1.05, 1.4].map((w) => w * thick), 7, 0, 0, 0.35);
+      // A second, thinner root winds around it.
+      if (!b.level) b.tube(Array.from({ length: 8 }, (_, h) => foot.clone().lerp(mid, Math.min(1, h / 3.5)).lerp(head, Math.max(0, h / 3.5 - 1)).add(polar(strands[0] + h * strands[1], thick * (h ? 1.05 : 2), 0))), taper(thick * 0.55, thick * 0.35, 7), 4);
+    }
+  }
+}
+
+/** A low scaffold for a live oak's broad skirt. Each fork carries a fan of shoots, including some below it. */
+function* skirt(b: Body, r: ReturnType<typeof dice>, tips: Bunch[]) {
+  for (const [x, y, z, wide, high, k] of crownOf(LIVEOAK)) {
+    const a = Math.atan2(z, x), centre = new V(x, y, z);
+    const arm = [new V(0, 0.19 - k % 3 * 0.015), polar(a + 0.15, 0.16, 0.22), polar(a - 0.06, 0.39, 0.27), centre];
+    if (k === 1) b.tube([arm[0], centre], [0.038, 0.009], 5);
+    else b.tube(arm, [0.031, 0.024, 0.017, 0.008], 5);
     const count = k === 1 ? 8 : 6;
     for (let j = 0; j < count; j++) {
       const t = 2 * (j + 0.5) / count - 1, angle = a + j * TURN + 0.37 * k, reach = Math.sqrt(1 - t * t);
@@ -331,7 +389,7 @@ const sprays: Record<number, number[]> = {
   [ROUND]: [12, 0.118, 0.95, 1.02], [SPREADING]: [12, 0.106, 0.95, 1], [OVAL]: [12, 0.116, 1, 1.16],
   [SLENDER]: [10, 0.081, 1, 1.08], [RED]: [12, 0.116, 1, 1.07], [OPEN]: [7, 0.076, 0.68, 1],
   [LAYERED]: [13, 0.146, 0.5, 0.93], [JACARANDA]: [13, 0.146, 0.5, 0.99], [UMBRELLA]: [11, 0.267, 0.42, 1.03],
-  [BANYAN]: [10, 0.249, 0.8, 1.05], [LIVEOAK]: [13, 0.22, 0.77, 0.99],
+  [BANYAN]: [18, 0.105, 0.85, 1.05], [LIVEOAK]: [13, 0.22, 0.77, 0.99],
   [CHERRY]: [13, 0.134, 0.55, 0.98], [KANZAN]: [13, 0.121, 0.8, 0.985],
   [EVERGREEN]: [13, 0.127, 1, 1.09], [OLIVE]: [12, 0.103, 0.95, 0.99], [BOTTLEBRUSH]: [12, 0.11, 1, 1.03],
   [WEEPING]: [12, 0.142, 1, 1.09], [STRAWBERRY]: [12, 0.113, 0.95, 1.01],
@@ -342,7 +400,7 @@ const thinner: Record<number, number[]> = {
   [ROUND]: [1, 0.95, 1.02, 1.05], [SPREADING]: [0.89, 0.92, 0.98, 1.03], [OVAL]: [1.07, 0.94, 1.01, 0.99],
   [SLENDER]: [1, 0.97, 1.02, 0.99], [RED]: [1.04, 0.92, 1.01, 1], [OPEN]: [1.02, 1.02, 1.03, 1.02],
   [LAYERED]: [0.97, 0.95, 1.02, 1.04], [JACARANDA]: [0.97, 0.95, 1, 0.99], [UMBRELLA]: [1.03, 1, 1.05, 1.05],
-  [BANYAN]: [1.08, 0.99, 1.04, 1.04], [LIVEOAK]: [1.02, 0.95, 1.03, 1.06],
+  [BANYAN]: [1, 0.95, 1.04, 1.04], [LIVEOAK]: [1.02, 0.95, 1.03, 1.06],
   [CHERRY]: [1.05, 0.99, 1, 1], [KANZAN]: [1, 0.93, 1, 0.99],
   [EVERGREEN]: [1, 0.97, 1, 1.01], [OLIVE]: [1.02, 0.95, 1.01, 1], [BOTTLEBRUSH]: [1, 0.93, 1, 1.02],
   [WEEPING]: [1, 0.91, 1.01, 1.03], [STRAWBERRY]: [1, 0.95, 1, 1],
@@ -377,8 +435,8 @@ function* parasol(b: Body, r: ReturnType<typeof dice>, tips: Bunch[]) {
 /** Sprays fan out from the end of each twig. Some turn edge on, others bend under their own weight. */
 function* foliage(b: Body, r: ReturnType<typeof dice>, tips: Bunch[], shape: number) {
   const [count, length, depth, exposure] = sprays[shape], pod = shape === UMBRELLA, fig = shape === BANYAN;
-  const mid = pod ? 0.73 : shape === LIVEOAK || fig ? 0.63 : 0.55;
-  const center = shape === LIVEOAK || fig ? 0.68 : mid;
+  const mid = pod ? 0.73 : shape === LIVEOAK ? 0.63 : fig ? 0.45 : 0.55;
+  const center = shape === LIVEOAK ? 0.68 : mid;
   const level = b.level, keep = level ? 6 - level * 2 : count;
   const fat = level ? Math.sqrt(count / keep) * thinner[shape][level - 1] : 1;
   const gain = level ? thinner[shape][level + 1] : 1;
@@ -410,7 +468,7 @@ function* foliage(b: Body, r: ReturnType<typeof dice>, tips: Bunch[], shape: num
       // A hanging spray faces the sky with its back, not with its tip.
       if (shape === WEEPING) { n.y += 0.85; n.normalize(); }
       if (level) { n.y += lift; n.normalize(); }
-      const rim = Math.min(1, Math.hypot(p.x, p.z) / (pod ? 0.75 : fig || shape === LIVEOAK ? 0.57 : shape === SLENDER ? 0.17 : 0.29));
+      const rim = Math.min(1, Math.hypot(p.x, p.z) / (pod ? 0.75 : fig ? 0.76 : shape === LIVEOAK ? 0.57 : shape === SLENDER ? 0.17 : 0.29));
       const light = 0.71 + 0.33 * Math.max(rim ** 1.6, (p.y - mid) * 2.6) + 0.1 * d.y + shade;
       const tile = pod || shape === LAYERED || shape === JACARANDA ? CARD.pod + pair : fig ? CARD.fig + pair
         : shape === SPREADING ? (j % 3 ? CARD.lobed + pair : CARD.big) : shape === OPEN || shape === OLIVE || shape === WEEPING || shape === BOTTLEBRUSH ? CARD.glossy
@@ -429,20 +487,24 @@ function* foliage(b: Body, r: ReturnType<typeof dice>, tips: Bunch[], shape: num
 }
 
 /** Grow in small steps. The frame that finishes a tree can hand it straight to the instancer. */
-export function* grow(kind: number, variant = 0, level: Level = 0) {
+export function* grow(kind: number, variant = 0, level: Level = 0, roots = 1) {
   const shape = formOf(kind), b = new Body(shape, level), r = dice(shape * 101 + 29 + variant * 73);
   if (shape === PALM) yield* palm(b, r);
-  else if (shape === CONE || shape === COLUMN) yield* conifer(b, r, shape === COLUMN);
+  else if (shape === BANYAN) {
+    const tips: Bunch[] = [];
+    yield* banyan(b, r, tips, roots);
+    yield* foliage(b, r, tips, shape);
+  } else if (shape === CONE || shape === COLUMN) yield* conifer(b, r, shape === COLUMN);
   else {
     const [fork, wide] = trunkOf(shape), tips: Bunch[] = [];
     // The plain cherry's trunk is thick enough to show from the air. Beside it, that would be an old oak's.
     const radius = shape === CHERRY || shape === KANZAN ? wide * 0.68 : wide;
-    if (shape === UMBRELLA || shape === BANYAN || shape === LIVEOAK || shape === CHERRY || shape === KANZAN) {
+    if (shape === UMBRELLA || shape === LIVEOAK || shape === CHERRY || shape === KANZAN) {
       b.tube([new V(0, -0.01), new V(0, 0.04), new V(radius < wide ? 0.018 : 0.006, fork * 0.6), new V(0, fork)],
         [radius * 1.08, radius, radius * 0.89, radius * 0.74], 9, 0, 0, 0.47);
       if (shape === UMBRELLA) yield* rainTree(b, r, tips);
       else if (shape === CHERRY || shape === KANZAN) yield* cherry(b, r, tips, shape);
-      else yield* skirt(b, r, tips, shape === BANYAN);
+      else yield* skirt(b, r, tips);
     } else yield* broadleaf(b, r, tips, shape, fork, radius);
     yield;
     if (shape === PARASOL) yield* parasol(b, r, tips);
@@ -453,8 +515,8 @@ export function* grow(kind: number, variant = 0, level: Level = 0) {
 }
 
 /** The whole tree at once. Level 0 has every spray; 1 and 2 have a third and a sixth of them, made larger, for trees farther away. */
-export function growTree(kind: number, variant = 0, level: Level = 0): THREE.BufferGeometry {
-  const steps = grow(kind, variant, level);
+export function growTree(kind: number, variant = 0, level: Level = 0, roots = 1): THREE.BufferGeometry {
+  const steps = grow(kind, variant, level, roots);
   let step;
   do { step = steps.next(); } while (!step.done);
   return step.value;

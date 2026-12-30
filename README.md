@@ -31,6 +31,9 @@ work, and `GLTFExporter` can save it. Call `tree.dispose()` when you no longer n
 | --- | --- |
 | `height` | Meters from the ground to the top. The default is 10 |
 | `seed` | Another number grows another tree |
+| `width` | Meters across the crown. Without it, the crown keeps the shape its species has |
+| `lean` | How far the crown leans away from the foot along x and z, in meters, such as `[-3, 3]` |
+| `roots` | How many of a banyan's hanging roots reach the ground, from 0 to 1 |
 | `detail` | 0 has every leaf. 1 and 2 have fewer |
 | `bloom` | 0 to 1: how much of a cherry, jacaranda or ipê is in flower |
 

@@ -61,7 +61,7 @@ export function crownOf(kind: number) {
     // A cap and six lower lobes. Give every other lobe fewer corners to leave room for the limbs.
     const [reach, wide, y, high, cap] = shape === UMBRELLA ? [0.48, 0.39, 0.746, 0.16, 0.21]
       : shape === PARASOL ? [0.19, 0.17, 0.851, 0.091, 0.12]
-      : shape === BANYAN ? [0.32, 0.34, 0.576, 0.31, 0.33] : [0.43, 0.36, 0.495, 0.24, 0.31];
+      : shape === BANYAN ? [0.42, 0.37, 0.53, 0.25, 0.3] : [0.43, 0.36, 0.495, 0.24, 0.31];
     const parts = [[0, 1 - cap, 0, wide * 1.26, cap, 1]];
     for (let i = 0; i < 6; i++) {
       const a = i * Math.PI / 3 + 0.07 * Math.sin(i * 4);

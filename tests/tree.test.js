@@ -33,3 +33,29 @@ test('only flowering trees flower', () => {
   for (const look of LOOKS) expect(!!treeParts(look, { bloom: 1 }).flowers, look.id).toBe(blooms(SHAPES.indexOf(look.shape)))
   expect(treeParts('Prunus Kanzan').flowers).toBeUndefined()
 })
+
+/** The span of a banyan's leaves and of its wood near the ground, in meters. */
+function spans(options) {
+  const { bark, leaves: leaf } = treeParts('Ficus microcarpa', { height: 15, seed: 5, ...options }), p = leaf.attributes.position, w = bark.attributes.position, x = [], low = []
+  for (let i = 0; i < p.count; i++) x.push(p.getX(i))
+  for (let i = 0; i < w.count; i++) if (w.getY(i) < 1) low.push(Math.hypot(w.getX(i), w.getZ(i)))
+  return { wide: Math.max(...x) - Math.min(...x), middle: (Math.max(...x) + Math.min(...x)) / 2, props: Math.max(...low) }
+}
+test("a banyan's crown takes the width it is given, and leans without moving its foot", () => {
+  const plain = spans({ width: 24, roots: 0 }), leaning = spans({ width: 24, roots: 0, lean: [4, 0] })
+  expect(Math.abs(plain.wide - 24)).toBeLessThan(2.5)
+  expect(leaning.middle - plain.middle).toBeGreaterThan(3)
+  expect(Math.abs(leaning.props - plain.props)).toBeLessThan(1)
+})
+test('a banyan stands on its hanging roots only when asked to', () => {
+  expect(spans({ roots: 1 }).props).toBeGreaterThan(spans({ roots: 0 }).props + 1)
+})
+test("a banyan's trunk faces outward", () => {
+  const p = treeParts('Ficus microcarpa', { roots: 0 }).bark, at = p.attributes.position, n = p.attributes.normal, index = p.index.array
+  let wrong = 0
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(at, index[i + k])), face = b.clone().sub(a).cross(c.clone().sub(a))
+    if (face.dot(new THREE.Vector3().fromBufferAttribute(n, index[i])) < 0) wrong++
+  }
+  expect(wrong / (index.length / 3)).toBeLessThan(0.02)
+})
