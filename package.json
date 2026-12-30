@@ -1,0 +1,28 @@
+{
+  "name": "treemaker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./plants": { "types": "./dist/plants.d.ts", "import": "./dist/plants.js" },
+    "./pictures/*": "./pictures/*"
+  },
+  "scripts": {
+    "plants": "node scripts/plants.mjs",
+    "build": "tsc",
+    "test": "npm run build && vitest run",
+    "maker": "npm run build && vite build maker --base ./ && cp -R pictures LICENSE CREDITS.md llms.txt maker/dist/ && node scripts/catalog.mjs",
+    "preview": "npm run maker && node scripts/preview.mjs"
+  },
+  "peerDependencies": { "three": ">=0.180.0" },
+  "devDependencies": {
+    "@types/three": "0.188.0",
+    "playwright": "^1.52.0",
+    "three": "0.188.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "~4.0.18"
+  }
+}
